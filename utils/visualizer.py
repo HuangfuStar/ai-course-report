@@ -115,31 +115,32 @@ def plot_performance_comparison(analysis: Dict, save_dir: str = 'results/figures
     for metric, metric_name in zip(metrics, metric_names):
         plt.figure(figsize=(12, 8))
 
-        for map_type in map_types:
-            plt.subplot(2, 2, map_types.index(map_type) + 1)
+        for i, map_type in enumerate(map_types):
+            plt.subplot(2, 2, i + 1)
 
             for algo in algorithms:
                 values = []
+                sizes_display = []
                 for map_size in map_sizes:
                     if map_type in analysis[map_size] and algo in analysis[map_size][map_type]:
                         values.append(analysis[map_size][map_type][algo].get(metric, 0))
-                    else:
-                        values.append(0)
+                        sizes_display.append(map_size)
 
-                plt.plot(map_sizes, values, 'o-', label=algo, linewidth=2, markersize=8)
+                if values:  # 确保有数据
+                    plt.plot(range(len(sizes_display)), values, 'o-', label=algo, linewidth=2, markersize=8)
 
             plt.xlabel('Map Size')
             plt.ylabel(metric_name)
             plt.title(f'{map_type.capitalize()} Map')
             plt.legend()
             plt.grid(True, alpha=0.3)
+            plt.xticks(range(len(sizes_display)), sizes_display)
 
         plt.tight_layout()
         save_path = os.path.join(save_dir, f'{metric}_comparison.png')
         plt.savefig(save_path, dpi=300, bbox_inches='tight')
         plt.close()
         print(f"已保存: {save_path}")
-
 
 if __name__ == "__main__":
     # 测试可视化

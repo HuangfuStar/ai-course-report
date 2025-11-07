@@ -45,7 +45,7 @@ class PathfindingBenchmark:
                     'nodes_expanded': algorithm.stats['nodes_expanded'],
                     'execution_time': algorithm.stats['execution_time'],
                     'path': path if success else [],
-                    'search_space': algorithm.stats.get('search_space', set())
+                    'search_space': list(algorithm.stats.get('search_space', set()))  # 转换为list
                 }
             except Exception as e:
                 print(f"算法 {name} 出错: {e}")
@@ -55,7 +55,7 @@ class PathfindingBenchmark:
                     'nodes_expanded': 0,
                     'execution_time': 0,
                     'path': [],
-                    'search_space': set()
+                    'search_space': []
                 }
 
         return experiment_results
@@ -105,6 +105,23 @@ class PathfindingBenchmark:
         self.save_results()
         return all_results
 
+    def convert_to_serializable(self, obj):
+        """将对象转换为JSON可序列化的格式"""
+        if isinstance(obj, (np.integer, np.int64, np.int32)):
+            return int(obj)
+        elif isinstance(obj, (np.floating, np.float64, np.float32)):
+            return float(obj)
+        elif isinstance(obj, np.ndarray):
+            return obj.tolist()
+        elif isinstance(obj, (list, tuple)):
+            return [self.convert_to_serializable(item) for item in obj]
+        elif isinstance(obj, dict):
+            return {key: self.convert_to_serializable(value) for key, value in obj.items()}
+        elif isinstance(obj, set):
+            return [self.convert_to_serializable(item) for item in obj]
+        else:
+            return obj
+
     def save_results(self):
         """保存结果到文件"""
         # 确保结果目录存在
@@ -112,22 +129,9 @@ class PathfindingBenchmark:
 
         # 保存原始数据
         with open('results/data/benchmark_results.json', 'w') as f:
-            # 转换numpy类型为Python原生类型以便JSON序列化
-            def convert_to_serializable(obj):
-                if isinstance(obj, (np.integer, np.floating)):
-                    return float(obj)
-                elif isinstance(obj, np.ndarray):
-                    return obj.tolist()
-                elif isinstance(obj, set):
-                    return list(obj)
-                elif isinstance(obj, dict):
-                    return {k: convert_to_serializable(v) for k, v in obj.items()}
-                elif isinstance(obj, list):
-                    return [convert_to_serializable(item) for item in obj]
-                else:
-                    return obj
-
-            json.dump(convert_to_serializable(self.results), f, indent=2)
+            # 转换所有numpy类型为Python原生类型
+            serializable_results = self.convert_to_serializable(self.results)
+            json.dump(serializable_results, f, indent=2)
 
         # 保存CSV格式的汇总数据
         self.save_summary_csv()
@@ -151,7 +155,7 @@ class PathfindingBenchmark:
                                 algo_result['success'],
                                 algo_result['path_length'],
                                 algo_result['nodes_expanded'],
-                                algo_result['execution_time']
+                                round(algo_result['execution_time'], 6)  # 限制小数位数
                             ])
 
     def generate_report(self):
@@ -174,18 +178,26 @@ class PathfindingBenchmark:
 
                     success_results = [r for r in algo_results if r['success']]
 
+                    # 处理可能的空列表情况
+                    success_rate = float(np.mean([r['success'] for r in algo_results])) if algo_results else 0.0
+                    avg_nodes_expanded = float(
+                        np.mean([r['nodes_expanded'] for r in success_results])) if success_results else 0.0
+                    avg_execution_time = float(
+                        np.mean([r['execution_time'] for r in success_results])) if success_results else 0.0
+                    avg_path_length = float(
+                        np.mean([r['path_length'] for r in success_results])) if success_results else 0.0
+                    std_nodes_expanded = float(
+                        np.std([r['nodes_expanded'] for r in success_results])) if success_results else 0.0
+                    std_execution_time = float(
+                        np.std([r['execution_time'] for r in success_results])) if success_results else 0.0
+
                     analysis[map_size][map_type][algo_name] = {
-                        'success_rate': np.mean([r['success'] for r in algo_results]),
-                        'avg_nodes_expanded': np.mean(
-                            [r['nodes_expanded'] for r in success_results]) if success_results else 0,
-                        'avg_execution_time': np.mean(
-                            [r['execution_time'] for r in success_results]) if success_results else 0,
-                        'avg_path_length': np.mean(
-                            [r['path_length'] for r in success_results]) if success_results else 0,
-                        'std_nodes_expanded': np.std(
-                            [r['nodes_expanded'] for r in success_results]) if success_results else 0,
-                        'std_execution_time': np.std(
-                            [r['execution_time'] for r in success_results]) if success_results else 0
+                        'success_rate': success_rate,
+                        'avg_nodes_expanded': avg_nodes_expanded,
+                        'avg_execution_time': avg_execution_time,
+                        'avg_path_length': avg_path_length,
+                        'std_nodes_expanded': std_nodes_expanded,
+                        'std_execution_time': std_execution_time
                     }
 
         # 生成可视化图表
@@ -202,20 +214,20 @@ class PathfindingBenchmark:
 
         # 主要性能指标表格
         with open('results/data/performance_table.tex', 'w') as f:
-            f.write("\\\\begin{tabular}{|c|c|c|c|c|c|}\n")
-            f.write("\\\\hline\n")
-            f.write("Map Size & Map Type & Algorithm & Success Rate & Nodes Expanded & Time (s) \\\\\\\\\n")
-            f.write("\\\\hline\n")
+            f.write("\\begin{tabular}{|c|c|c|c|c|c|}\n")
+            f.write("\\hline\n")
+            f.write("Map Size & Map Type & Algorithm & Success Rate & Nodes Expanded & Time (s) \\\\\n")
+            f.write("\\hline\n")
 
             for map_size in analysis.keys():
                 for map_type in analysis[map_size].keys():
                     for algo_name in analysis[map_size][map_type].keys():
                         data = analysis[map_size][map_type][algo_name]
                         f.write(
-                            f"{map_size} & {map_type} & {algo_name} & {data['success_rate']:.3f} & {data['avg_nodes_expanded']:.0f} & {data['avg_execution_time']:.4f} \\\\\\\\\n")
+                            f"{map_size} & {map_type} & {algo_name} & {data['success_rate']:.3f} & {data['avg_nodes_expanded']:.0f} & {data['avg_execution_time']:.4f} \\\\\n")
 
-            f.write("\\\\hline\n")
-            f.write("\\\\end{tabular}\n")
+            f.write("\\hline\n")
+            f.write("\\end{tabular}\n")
 
         print("LaTeX表格已保存到: results/data/performance_table.tex")
 
@@ -223,8 +235,11 @@ class PathfindingBenchmark:
         """保存详细分析结果"""
         os.makedirs('results/analysis', exist_ok=True)
 
+        # 确保分析结果也是可序列化的
+        serializable_analysis = self.convert_to_serializable(analysis)
+
         with open('results/analysis/detailed_analysis.json', 'w') as f:
-            json.dump(analysis, f, indent=2)
+            json.dump(serializable_analysis, f, indent=2)
 
         # 计算性能提升百分比
         improvement_analysis = {}
@@ -235,12 +250,25 @@ class PathfindingBenchmark:
                     astar_data = map_data['A*']
                     jps_data = map_data['JPS']
 
+                    # 避免除以零错误
+                    nodes_reduction = 0.0
+                    if astar_data['avg_nodes_expanded'] > 0:
+                        nodes_reduction = float(
+                            (astar_data['avg_nodes_expanded'] - jps_data['avg_nodes_expanded']) / astar_data[
+                                'avg_nodes_expanded'] * 100)
+
+                    time_improvement = 0.0
+                    if astar_data['avg_execution_time'] > 0:
+                        time_improvement = float(
+                            (astar_data['avg_execution_time'] - jps_data['avg_execution_time']) / astar_data[
+                                'avg_execution_time'] * 100)
+
+                    success_rate_diff = float(jps_data['success_rate'] - astar_data['success_rate'])
+
                     improvement_analysis[map_size][map_type] = {
-                        'nodes_reduction': (astar_data['avg_nodes_expanded'] - jps_data['avg_nodes_expanded']) /
-                                           astar_data['avg_nodes_expanded'] * 100,
-                        'time_improvement': (astar_data['avg_execution_time'] - jps_data['avg_execution_time']) /
-                                            astar_data['avg_execution_time'] * 100,
-                        'success_rate_diff': jps_data['success_rate'] - astar_data['success_rate']
+                        'nodes_reduction': nodes_reduction,
+                        'time_improvement': time_improvement,
+                        'success_rate_diff': success_rate_diff
                     }
 
         with open('results/analysis/improvement_analysis.json', 'w') as f:

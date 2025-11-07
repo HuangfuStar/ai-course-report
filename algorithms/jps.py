@@ -66,36 +66,37 @@ class JPS:
         return False
 
     def jump(self, x: int, y: int, dx: int, dy: int, goal: Tuple[int, int],
-             grid: np.ndarray, depth: int = 0) -> Optional[Tuple[int, int]]:
-        """沿着方向(dx,dy)跳跃，直到找到跳跃点或障碍物"""
-        # 防止递归过深
-        if depth > 1000:
-            return None
-
+             grid: np.ndarray) -> Optional[Tuple[int, int]]:
+        """沿着方向(dx,dy)跳跃，直到找到跳跃点或障碍物（迭代版本）"""
         nx, ny = x + dx, y + dy
 
-        if not self.is_walkable((nx, ny), grid):
-            return None
+        while True:
+            # 检查是否超出边界或是障碍物
+            if not self.is_walkable((nx, ny), grid):
+                return None
 
-        # 如果到达目标，立即返回
-        if (nx, ny) == goal:
-            return (nx, ny)
-
-        # 检查强制邻居
-        if self.has_forced_neighbor(nx, ny, dx, dy, grid):
-            return (nx, ny)
-
-        # 对角线移动时需要同时检查直线方向
-        if dx != 0 and dy != 0:
-            # 检查水平方向
-            if self.jump(nx, ny, dx, 0, goal, grid, depth + 1) is not None:
-                return (nx, ny)
-            # 检查垂直方向
-            if self.jump(nx, ny, 0, dy, goal, grid, depth + 1) is not None:
+            # 如果到达目标，立即返回
+            if (nx, ny) == goal:
                 return (nx, ny)
 
-        # 继续跳跃
-        return self.jump(nx, ny, dx, dy, goal, grid, depth + 1)
+            # 检查强制邻居
+            if self.has_forced_neighbor(nx, ny, dx, dy, grid):
+                return (nx, ny)
+
+            # 对角线移动时需要同时检查直线方向
+            if dx != 0 and dy != 0:
+                # 检查水平方向
+                if self.jump(nx, ny, dx, 0, goal, grid) is not None:
+                    return (nx, ny)
+                # 检查垂直方向
+                if self.jump(nx, ny, 0, dy, goal, grid) is not None:
+                    return (nx, ny)
+
+            # 移动到下一个位置
+            nx += dx
+            ny += dy
+
+        return None
 
     def get_neighbor_directions(self, node: Node) -> List[Tuple[int, int]]:
         """获取邻居方向（修剪不必要的方向）"""
